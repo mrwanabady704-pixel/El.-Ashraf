@@ -20,9 +20,12 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.WorkspacePremium
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -58,7 +61,9 @@ import com.example.ui.theme.EdgelessGlassPill
 import com.example.ui.theme.EmeraldNight
 import com.example.ui.theme.LimestoneCream
 import com.example.ui.theme.MarwanNeon
+import com.example.ui.theme.RoseError
 import com.example.ui.theme.liquidGlassSurface
+import com.example.ui.viewmodel.AiQuizGenUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -76,6 +81,8 @@ fun PassportQuizSheet(
     onJumpToStop: (Int) -> Unit,
     onSaveQuestion: (QuizQuestion, Boolean) -> Unit,
     onDeleteQuestion: (String) -> Unit,
+    aiQuizGenState: AiQuizGenUiState = AiQuizGenUiState.Idle,
+    onGenerateAiQuestion: (TourStop) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -393,6 +400,83 @@ fun PassportQuizSheet(
                 )
 
                 Spacer(Modifier.height(10.dp))
+
+                val targetStopForAi = selectedStopFilterId?.let { stopsById[it] } ?: stops.firstOrNull()
+                if (targetStopForAi != null) {
+                    val isGeneratingAi = aiQuizGenState is AiQuizGenUiState.Loading
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        EdgelessGlassPill(
+                            onClick = {
+                                if (!isGeneratingAi) onGenerateAiQuestion(targetStopForAi)
+                            },
+                            isActive = false,
+                            glowColor = MarwanNeon,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("passport_generate_ai_quiz_button")
+                        ) {
+                            if (isGeneratingAi) {
+                                CircularProgressIndicator(
+                                    color = MarwanNeon,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (language == TourLanguage.AR) {
+                                        "جارٍ توليد سؤال ذكي لـ ${targetStopForAi.titleAr}..."
+                                    } else {
+                                        "Generating AI question for ${targetStopForAi.titleEn}..."
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MarwanNeon,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Filled.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = MarwanNeon,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (language == TourLanguage.AR) {
+                                        "توليد سؤال إضافي بالذكاء الاصطناعي (${targetStopForAi.titleAr})"
+                                    } else {
+                                        "Generate AI Bonus Question (${targetStopForAi.titleEn})"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = LimestoneCream,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        if (aiQuizGenState is AiQuizGenUiState.Error) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color(0x99351418))
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Filled.ErrorOutline, contentDescription = null, tint = RoseError, modifier = Modifier.size(18.dp))
+                                Text(
+                                    text = aiQuizGenState.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = LimestoneCream,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
 
                 if (filteredQuestions.isEmpty()) {
                     Box(

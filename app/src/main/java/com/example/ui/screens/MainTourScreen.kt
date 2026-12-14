@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
@@ -55,6 +56,7 @@ import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.PermMedia
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
@@ -107,6 +109,7 @@ import com.example.data.model.StopMediaItem
 import com.example.data.model.TourLanguage
 import com.example.data.model.TourStop
 import com.example.data.model.UiState
+import com.example.ui.components.GeminiGuideSheet
 import com.example.ui.components.LiveStreetMapCanvas
 import com.example.ui.components.MarwanGuideAvatar
 import com.example.ui.components.PassportQuizSheet
@@ -124,8 +127,10 @@ import com.example.ui.theme.LimestoneCream
 import com.example.ui.theme.MarwanNeon
 import com.example.ui.theme.liquidGlassSurface
 import com.example.ui.viewmodel.TourViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -134,6 +139,7 @@ fun MainTourScreen(
     onOpenStopDetail: (String) -> Unit,
     onAddNewStop: () -> Unit,
     onEditStop: (String) -> Unit,
+    onOpenWebsitePreview: () -> Unit = {},
     onFlightTransitionStart: () -> Unit = {},
     onPreviewTransitionWhoosh: () -> Unit = {}
 ) {
@@ -151,6 +157,9 @@ fun MainTourScreen(
     val isCinemaMode by viewModel.isCinemaMode.collectAsStateWithLifecycle()
     val isMotionCruisePlaying by viewModel.isMotionCruisePlaying.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
+    val aiChatMessages by viewModel.aiChatMessages.collectAsStateWithLifecycle()
+    val aiChatUiState by viewModel.aiChatUiState.collectAsStateWithLifecycle()
+    val aiQuizGenState by viewModel.aiQuizGenState.collectAsStateWithLifecycle()
 
     val language = preferences.preferredLanguage
     val autoNarrate = preferences.autoNarrate
@@ -164,6 +173,7 @@ fun MainTourScreen(
     var passportSheetTab by remember { mutableIntStateOf(0) }
     var showSearchTimelineSheet by remember { mutableStateOf(false) }
     var showVoiceAssistantSheet by remember { mutableStateOf(false) }
+    var showGeminiGuideSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(narrationController.isSpeaking) {
         viewModel.setNarrationSpeaking(narrationController.isSpeaking)
@@ -196,6 +206,31 @@ fun MainTourScreen(
         if (uri != null && payload != null) {
             context.contentResolver.openOutputStream(uri)?.use { out ->
                 out.write(payload.toByteArray(Charsets.UTF_8))
+            }
+        }
+    }
+
+    val exportHtmlLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/html")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val saved = runCatching {
+                    withContext(Dispatchers.IO) {
+                        context.assets.open("website/index.html").use { input ->
+                            context.contentResolver.openOutputStream(uri)?.use { out ->
+                                input.copyTo(out)
+                            } ?: error("Cannot open output stream")
+                        }
+                    }
+                }.isSuccess
+                snackbarHostState.showSnackbar(
+                    if (saved) {
+                        if (language == TourLanguage.AR) "تم حفظ ملف index.html المستقل بنجاح" else "Saved standalone index.html"
+                    } else {
+                        if (language == TourLanguage.AR) "تعذر حفظ ملف HTML" else "Could not save HTML file"
+                    }
+                )
             }
         }
     }
@@ -322,6 +357,23 @@ fun MainTourScreen(
                                     )
                                 }
 
+                                // In-app WebView Website Copy Preview - Edgeless Glass Circle
+                                EdgelessGlassCircleButton(
+                                    onClick = onOpenWebsitePreview,
+                                    size = 38.dp,
+                                    isActive = false,
+                                    modifier = Modifier
+                                        .padding(end = if (creatorEditMode) 2.dp else 4.dp)
+                                        .testTag("website_preview_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Public,
+                                        contentDescription = if (language == TourLanguage.AR) "معاينة نسخة الويب" else "Preview website copy",
+                                        tint = CairoGold,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+
                                 if (creatorEditMode) {
                                     EdgelessGlassCircleButton(
                                         onClick = onAddNewStop,
@@ -409,6 +461,18 @@ fun MainTourScreen(
                                         ) {
                                             Icon(Icons.Filled.Download, contentDescription = null, tint = CairoGold, modifier = Modifier.size(16.dp))
                                             Text(if (language == TourLanguage.AR) "تصدير ملف لغة" else "Export JSON", color = CairoGold, style = MaterialTheme.typography.labelLarge)
+                                        }
+                                    }
+                                    item {
+                                        EdgelessGlassPill(
+                                            onClick = {
+                                                exportHtmlLauncher.launch("el_ashraf_tour_index.html")
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                                            modifier = Modifier.testTag("studio_export_html")
+                                        ) {
+                                            Icon(Icons.Filled.Public, contentDescription = null, tint = MarwanNeon, modifier = Modifier.size(16.dp))
+                                            Text(if (language == TourLanguage.AR) "حفظ index.html" else "Save index.html", color = MarwanNeon, style = MaterialTheme.typography.labelLarge)
                                         }
                                     }
                                     item {
@@ -627,6 +691,8 @@ fun MainTourScreen(
                                         showPassportQuizSheet = true
                                     },
                                     onOpenVoiceAssistant = { showVoiceAssistantSheet = true },
+                                    onOpenAiGuide = { showGeminiGuideSheet = true },
+                                    onOpenWebsitePreview = onOpenWebsitePreview,
                                     modifier = Modifier
                                         .align(Alignment.TopCenter)
                                         .statusBarsPadding()
@@ -666,6 +732,7 @@ fun MainTourScreen(
                                             }
                                         },
                                         onOpenVoiceAssistant = { showVoiceAssistantSheet = true },
+                                        onOpenAiGuide = { showGeminiGuideSheet = true },
                                         onJumpToIndex = { idx ->
                                             viewModel.stopMotionCruise()
                                             scope.launch { pagerState.animateScrollToPage(idx) }
@@ -769,6 +836,8 @@ fun MainTourScreen(
                                                     showPassportQuizSheet = true
                                                 },
                                                 onOpenVoiceAssistant = { showVoiceAssistantSheet = true },
+                                                onOpenAiGuide = { showGeminiGuideSheet = true },
+                                                onOpenWebsitePreview = onOpenWebsitePreview,
                                                 modifier = Modifier
                                                     .align(Alignment.TopCenter)
                                                     .padding(10.dp)
@@ -806,6 +875,7 @@ fun MainTourScreen(
                                                     }
                                                 },
                                                 onOpenVoiceAssistant = { showVoiceAssistantSheet = true },
+                                                onOpenAiGuide = { showGeminiGuideSheet = true },
                                                 onJumpToIndex = { idx ->
                                                     viewModel.stopMotionCruise()
                                                     scope.launch { pagerState.animateScrollToPage(idx) }
@@ -908,6 +978,8 @@ fun MainTourScreen(
                                                     showPassportQuizSheet = true
                                                 },
                                                 onOpenVoiceAssistant = { showVoiceAssistantSheet = true },
+                                                onOpenAiGuide = { showGeminiGuideSheet = true },
+                                                onOpenWebsitePreview = onOpenWebsitePreview,
                                                 modifier = Modifier
                                                     .align(Alignment.TopCenter)
                                                     .padding(10.dp)
@@ -939,6 +1011,7 @@ fun MainTourScreen(
                                                 }
                                             },
                                             onOpenVoiceAssistant = { showVoiceAssistantSheet = true },
+                                            onOpenAiGuide = { showGeminiGuideSheet = true },
                                             onJumpToIndex = { idx ->
                                                 viewModel.stopMotionCruise()
                                                 scope.launch { pagerState.animateScrollToPage(idx) }
@@ -1017,6 +1090,10 @@ fun MainTourScreen(
                                 onDeleteQuestion = { qId ->
                                     viewModel.deleteQuizQuestion(qId)
                                 },
+                                aiQuizGenState = aiQuizGenState,
+                                onGenerateAiQuestion = { stopForQuiz ->
+                                    viewModel.generateAiBonusQuizQuestion(stopForQuiz)
+                                },
                                 onDismiss = { showPassportQuizSheet = false }
                             )
                         }
@@ -1048,6 +1125,32 @@ fun MainTourScreen(
                                 onDismiss = { showVoiceAssistantSheet = false }
                             )
                         }
+
+                        if (showGeminiGuideSheet) {
+                            val focusedStop = stops.getOrNull(safeIndex)
+                            GeminiGuideSheet(
+                                stops = stops,
+                                focusedStop = focusedStop,
+                                language = language,
+                                messages = aiChatMessages,
+                                uiState = aiChatUiState,
+                                onSendMessage = { prompt ->
+                                    viewModel.sendAiChatMessage(
+                                        stops = stops,
+                                        focusedStop = focusedStop,
+                                        rawPrompt = prompt
+                                    )
+                                },
+                                onRetryLast = {
+                                    viewModel.retryLastAiChatMessage(
+                                        stops = stops,
+                                        focusedStop = focusedStop
+                                    )
+                                },
+                                onClearChat = { viewModel.clearAiChat() },
+                                onDismiss = { showGeminiGuideSheet = false }
+                            )
+                        }
                     }
                 }
             }
@@ -1073,6 +1176,8 @@ private fun MapFloatingQuickHud(
     onOpenSearch: () -> Unit,
     onOpenPassport: () -> Unit,
     onOpenVoiceAssistant: () -> Unit,
+    onOpenAiGuide: () -> Unit,
+    onOpenWebsitePreview: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showAudioMenu by remember { mutableStateOf(false) }
@@ -1313,6 +1418,70 @@ private fun MapFloatingQuickHud(
                         },
                         modifier = Modifier.testTag("menu_open_voice_assistant")
                     )
+
+                    HorizontalDivider(color = CairoGold.copy(alpha = 0.22f))
+
+                    DropdownMenuItem(
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = null,
+                                tint = MarwanNeon,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        },
+                        text = {
+                            Column {
+                                Text(
+                                    text = if (language == TourLanguage.AR) "اسأل مروان الذكي" else "Ask Marwan AI",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = if (language == TourLanguage.AR) "إجابات فورية عن شارع الأشراف" else "Gemini live Q&A on El Ashraf Street",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MarwanNeon
+                                )
+                            }
+                        },
+                        onClick = {
+                            showAudioMenu = false
+                            onOpenAiGuide()
+                        },
+                        modifier = Modifier.testTag("menu_open_ai_guide")
+                    )
+
+                    HorizontalDivider(color = CairoGold.copy(alpha = 0.22f))
+
+                    DropdownMenuItem(
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.Public,
+                                contentDescription = null,
+                                tint = MarwanNeon,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        },
+                        text = {
+                            Column {
+                                Text(
+                                    text = if (language == TourLanguage.AR) "نسخة الويب المطابقة" else "Website Copy Preview",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = if (language == TourLanguage.AR) "معاينة وتنزيل index.html المستقل" else "Standalone single-file index.html",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = CairoGold
+                                )
+                            }
+                        },
+                        onClick = {
+                            showAudioMenu = false
+                            onOpenWebsitePreview()
+                        },
+                        modifier = Modifier.testTag("menu_open_website_preview")
+                    )
                 }
             }
 
@@ -1517,6 +1686,7 @@ private fun TourControlStrip(
     railState: androidx.compose.foundation.lazy.LazyListState,
     onToggleCruise: () -> Unit,
     onOpenVoiceAssistant: () -> Unit,
+    onOpenAiGuide: () -> Unit,
     onJumpToIndex: (Int) -> Unit
 ) {
     Row(
@@ -1530,7 +1700,7 @@ private fun TourControlStrip(
             onClick = onToggleCruise,
             isActive = true,
             activeColor = if (isMotionCruisePlaying) MarwanNeon else CairoGold,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
+            contentPadding = PaddingValues(horizontal = 11.dp, vertical = 9.dp),
             modifier = Modifier.testTag("motion_cruise_button")
         ) {
             Icon(
@@ -1543,7 +1713,7 @@ private fun TourControlStrip(
                 text = if (isMotionCruisePlaying) {
                     if (language == TourLanguage.AR) "إيقاف" else "Pause"
                 } else {
-                    if (language == TourLanguage.AR) "تشغيل" else "Play Tour"
+                    if (language == TourLanguage.AR) "تشغيل" else "Play"
                 },
                 style = MaterialTheme.typography.labelLarge,
                 color = EmeraldNight,
@@ -1556,7 +1726,7 @@ private fun TourControlStrip(
             isActive = isVoiceAssistantSpeaking,
             activeColor = MarwanNeon,
             glowColor = if (isVoiceAssistantSpeaking) MarwanNeon else CairoGold,
-            contentPadding = PaddingValues(horizontal = 11.dp, vertical = 9.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
             modifier = Modifier.testTag("voice_assistant_button")
         ) {
             Icon(
@@ -1566,9 +1736,30 @@ private fun TourControlStrip(
                 modifier = Modifier.size(17.dp)
             )
             Text(
-                text = if (language == TourLanguage.AR) "المساعد الصوتي" else "Voice Guide",
+                text = if (language == TourLanguage.AR) "صوت" else "Voice",
                 style = MaterialTheme.typography.labelLarge,
                 color = if (isVoiceAssistantSpeaking) EmeraldNight else CairoGold,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        EdgelessGlassPill(
+            onClick = onOpenAiGuide,
+            isActive = false,
+            glowColor = MarwanNeon,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
+            modifier = Modifier.testTag("ask_ai_strip_button")
+        ) {
+            Icon(
+                imageVector = Icons.Filled.AutoAwesome,
+                contentDescription = if (language == TourLanguage.AR) "اسأل مروان الذكي" else "Ask Marwan AI",
+                tint = MarwanNeon,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = if (language == TourLanguage.AR) "اسأل AI" else "Ask AI",
+                style = MaterialTheme.typography.labelLarge,
+                color = MarwanNeon,
                 fontWeight = FontWeight.Bold
             )
         }

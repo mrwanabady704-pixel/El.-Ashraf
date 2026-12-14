@@ -29,10 +29,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AudioFile
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Headset
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Language
@@ -83,6 +85,7 @@ import com.example.data.model.StopMediaItem
 import com.example.data.model.TourLanguage
 import com.example.data.model.UiState
 import com.example.ui.components.AudioFilePlayerCard
+import com.example.ui.components.GeminiGuideSheet
 import com.example.ui.components.LanguageFileCard
 import com.example.ui.components.MarwanGuideAvatar
 import com.example.ui.components.MediaEditorDialog
@@ -102,7 +105,9 @@ import com.example.ui.theme.EmeraldNight
 import com.example.ui.theme.HeritageDossierBody
 import com.example.ui.theme.LimestoneCream
 import com.example.ui.theme.MarwanNeon
+import com.example.ui.theme.RoseError
 import com.example.ui.theme.liquidGlassSurface
+import com.example.ui.viewmodel.AiQuizGenUiState
 import com.example.ui.viewmodel.TourViewModel
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -121,6 +126,9 @@ fun StopDetailScreen(
     val quizQuestions by viewModel.quizQuestions.collectAsStateWithLifecycle()
     val quizSelectedAnswers by viewModel.quizSelectedAnswers.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
+    val aiChatMessages by viewModel.aiChatMessages.collectAsStateWithLifecycle()
+    val aiChatUiState by viewModel.aiChatUiState.collectAsStateWithLifecycle()
+    val aiQuizGenState by viewModel.aiQuizGenState.collectAsStateWithLifecycle()
     val language = preferences.preferredLanguage
     val creatorEditMode = preferences.creatorEditMode
     val narrationController = rememberTourNarrationController(context)
@@ -129,6 +137,7 @@ fun StopDetailScreen(
     var isCustomAudioPlaying by remember { mutableStateOf(false) }
     var isVideoPlaying by remember { mutableStateOf(false) }
     var showVoiceAssistantSheet by remember { mutableStateOf(false) }
+    var showGeminiGuideSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(stopId) {
         viewModel.selectMediaStop(stopId)
@@ -630,6 +639,35 @@ fun StopDetailScreen(
                                     }
                                 }
 
+                                EdgelessGlassPill(
+                                    onClick = { showGeminiGuideSheet = true },
+                                    isActive = false,
+                                    glowColor = MarwanNeon,
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("detail_ask_marwan_ai_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = MarwanNeon,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = if (language == TourLanguage.AR) {
+                                            "اسأل مروان الذكي عن ${stop.titleAr}"
+                                        } else {
+                                            "Ask Marwan AI about ${stop.titleEn}"
+                                        },
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MarwanNeon,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
                                 if (creatorEditMode) {
                                     EdgelessGlassPill(
                                         onClick = { onEditStop(stop.id) },
@@ -688,6 +726,81 @@ fun StopDetailScreen(
                             },
                             modifier = Modifier.testTag("stop_quiz_header")
                         )
+                    }
+
+                    item {
+                        val isGeneratingAi = aiQuizGenState is AiQuizGenUiState.Loading
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            EdgelessGlassPill(
+                                onClick = {
+                                    if (!isGeneratingAi) viewModel.generateAiBonusQuizQuestion(stop)
+                                },
+                                isActive = false,
+                                glowColor = MarwanNeon,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("detail_generate_ai_quiz_button")
+                            ) {
+                                if (isGeneratingAi) {
+                                    CircularProgressIndicator(
+                                        color = MarwanNeon,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = if (language == TourLanguage.AR) {
+                                            "جارٍ توليد سؤال إضافي بالذكاء الاصطناعي..."
+                                        } else {
+                                            "Generating AI bonus question..."
+                                        },
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MarwanNeon,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Filled.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = MarwanNeon,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    Text(
+                                        text = if (language == TourLanguage.AR) {
+                                            "توليد سؤال إضافي بالذكاء الاصطناعي"
+                                        } else {
+                                            "Generate AI Bonus Question"
+                                        },
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = LimestoneCream,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+
+                            if (aiQuizGenState is AiQuizGenUiState.Error) {
+                                val errorMsg = (aiQuizGenState as AiQuizGenUiState.Error).message
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Color(0x99351418))
+                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                        .testTag("detail_ai_quiz_error"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(Icons.Filled.ErrorOutline, contentDescription = null, tint = RoseError, modifier = Modifier.size(18.dp))
+                                    Text(
+                                        text = errorMsg,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = LimestoneCream,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     if (stopQuizQuestions.isEmpty()) {
@@ -1093,6 +1206,31 @@ fun StopDetailScreen(
             controller = narrationController,
             onSelectStopIndex = { idx -> selectedVoiceStopIndex = idx },
             onDismiss = { showVoiceAssistantSheet = false }
+        )
+    }
+
+    if (showGeminiGuideSheet && allStops.isNotEmpty()) {
+        GeminiGuideSheet(
+            stops = allStops,
+            focusedStop = stop,
+            language = language,
+            messages = aiChatMessages,
+            uiState = aiChatUiState,
+            onSendMessage = { prompt ->
+                viewModel.sendAiChatMessage(
+                    stops = allStops,
+                    focusedStop = stop,
+                    rawPrompt = prompt
+                )
+            },
+            onRetryLast = {
+                viewModel.retryLastAiChatMessage(
+                    stops = allStops,
+                    focusedStop = stop
+                )
+            },
+            onClearChat = { viewModel.clearAiChat() },
+            onDismiss = { showGeminiGuideSheet = false }
         )
     }
 

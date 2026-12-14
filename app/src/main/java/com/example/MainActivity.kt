@@ -17,21 +17,25 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.ai.configureAppCheck
 import com.example.data.repository.TourRepository
 import com.example.ui.components.rememberTourAtmosphereController
 import com.example.ui.screens.MainTourScreen
 import com.example.ui.screens.StopDetailScreen
 import com.example.ui.screens.StopEditorScreen
+import com.example.ui.screens.WebsitePreviewScreen
 import com.example.ui.theme.ElAshrafTourTheme
 import com.example.ui.viewmodel.TourViewModel
 
 const val ROUTE_MAP_TOUR = "map_tour"
 const val ROUTE_STOP_DETAIL = "stop_detail/{stopId}"
 const val ROUTE_STOP_EDITOR = "stop_editor?stopId={stopId}"
+const val ROUTE_WEBSITE_PREVIEW = "website_preview"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
         setContent {
             ElAshrafTourTheme {
@@ -84,12 +88,22 @@ private fun OfflineTourHost() {
                 onEditStop = { stopId ->
                     navController.navigate("stop_editor?stopId=$stopId")
                 },
+                onOpenWebsitePreview = {
+                    navController.navigate(ROUTE_WEBSITE_PREVIEW)
+                },
                 onFlightTransitionStart = {
                     atmosphereController.playTransitionWhoosh()
                 },
                 onPreviewTransitionWhoosh = {
                     atmosphereController.playTransitionWhoosh(enabled = true)
                 }
+            )
+        }
+
+        composable(ROUTE_WEBSITE_PREVIEW) {
+            WebsitePreviewScreen(
+                viewModel = tourViewModel,
+                onBack = { navController.popBackStack() }
             )
         }
 
