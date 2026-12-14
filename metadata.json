@@ -1,0 +1,6 @@
+{
+  "name": "El Ashraf Tour",
+  "description": "Interactive motion-picture tour guide map of El Ashraf Street in El Sayeda Nafisah with Marwan the masked guide, bilingual English & Arabic narration, and full media editing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

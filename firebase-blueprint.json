@@ -1,0 +1,129 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user's tour preferences, progress, and seeding state.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "User display name." },
+        "preferredLanguage": { "type": "string", "enum": ["en", "ar"], "description": "Active UI and narration language." },
+        "currentStopOrder": { "type": "integer", "description": "Last active stop order index." },
+        "autoNarrate": { "type": "boolean", "description": "Whether Marwan auto-narrates when jumping stops." },
+        "tourSeeded": { "type": "boolean", "description": "Whether initial 10-stop El Ashraf Street tour has been seeded." },
+        "visitedStopIds": { "type": "array", "description": "Bounded list of visited stop document IDs." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "preferredLanguage",
+        "currentStopOrder",
+        "autoNarrate",
+        "tourSeeded",
+        "visitedStopIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TourStop": {
+      "title": "TourStop",
+      "description": "A monument or stop along El Ashraf Street with bilingual content and map coordinates.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "orderIndex": { "type": "integer", "description": "1-based tour sequence order along El Ashraf Street." },
+        "titleEn": { "type": "string", "description": "English monument title." },
+        "titleAr": { "type": "string", "description": "Arabic monument title." },
+        "subtitleEn": { "type": "string", "description": "English subtitle or location note." },
+        "subtitleAr": { "type": "string", "description": "Arabic subtitle or location note." },
+        "eraEn": { "type": "string", "description": "Historical era label in English." },
+        "eraAr": { "type": "string", "description": "Historical era label in Arabic." },
+        "descriptionEn": { "type": "string", "description": "Detailed historical description in English." },
+        "descriptionAr": { "type": "string", "description": "Detailed historical description in Arabic." },
+        "narrationEn": { "type": "string", "description": "Marwan's tour guide script in English." },
+        "narrationAr": { "type": "string", "description": "Marwan's tour guide script in Arabic." },
+        "mapX": { "type": "number", "description": "Normalized X coordinate (0.0 to 1.0) on the street map." },
+        "mapY": { "type": "number", "description": "Normalized Y coordinate (0.0 to 1.0) on the street map." },
+        "heroDrawableKey": { "type": "string", "description": "Bundled drawable resource key for default stop art." },
+        "heroCustomUri": { "type": "string", "description": "Custom replaced picture URI or URL." },
+        "heroHidden": { "type": "boolean", "description": "Whether the hero picture has been removed/hidden." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "userId",
+        "orderIndex",
+        "titleEn",
+        "titleAr",
+        "subtitleEn",
+        "subtitleAr",
+        "eraEn",
+        "eraAr",
+        "descriptionEn",
+        "descriptionAr",
+        "narrationEn",
+        "narrationAr",
+        "mapX",
+        "mapY",
+        "heroDrawableKey",
+        "heroCustomUri",
+        "heroHidden",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StopMediaItem": {
+      "title": "StopMediaItem",
+      "description": "Editable picture, audio file, video, or language input file attached to a stop.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "stopId": { "type": "string", "description": "Parent stop document ID." },
+        "mediaType": { "type": "string", "enum": ["IMAGE", "AUDIO", "VIDEO", "LANGUAGE_FILE"], "description": "Kind of media asset." },
+        "titleEn": { "type": "string", "description": "English label for this media item." },
+        "titleAr": { "type": "string", "description": "Arabic label for this media item." },
+        "captionEn": { "type": "string", "description": "English caption or notes." },
+        "captionAr": { "type": "string", "description": "Arabic caption or notes." },
+        "uri": { "type": "string", "description": "Local file URI or remote URL." },
+        "mimeType": { "type": "string", "description": "MIME type or file extension." },
+        "languageCode": { "type": "string", "enum": ["en", "ar", "bilingual"], "description": "Language of the asset or file." },
+        "textContent": { "type": "string", "description": "Inline UTF-8 content for language input files and transcripts." },
+        "orderIndex": { "type": "integer", "description": "Display order within stop media." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "userId",
+        "stopId",
+        "mediaType",
+        "titleEn",
+        "titleAr",
+        "captionEn",
+        "captionAr",
+        "uri",
+        "mimeType",
+        "languageCode",
+        "textContent",
+        "orderIndex",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user profile and tour progress."
+    },
+    "/users/{userId}/stops/{stopId}": {
+      "schema": { "$ref": "#/entities/TourStop" },
+      "description": "User's editable stops along El Ashraf Street."
+    },
+    "/users/{userId}/stops/{stopId}/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/StopMediaItem" },
+      "description": "Editable pictures, audio files, videos, and language input files for a stop."
+    }
+  }
+}

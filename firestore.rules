@@ -1,0 +1,248 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.displayName is string &&
+             data.displayName.size() <= 100 &&
+             data.preferredLanguage in ['en', 'ar'] &&
+             data.currentStopOrder is int &&
+             data.currentStopOrder >= 0 &&
+             data.currentStopOrder <= 500 &&
+             data.autoNarrate is bool &&
+             data.tourSeeded is bool &&
+             data.visitedStopIds is list &&
+             data.visitedStopIds.size() <= 100 &&
+             (data.visitedStopIds.size() == 0 || data.visitedStopIds[0] is string);
+    }
+
+    function isValidTourStop(data) {
+      return data.userId is string &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.orderIndex is int &&
+             data.orderIndex >= 1 &&
+             data.orderIndex <= 500 &&
+             data.titleEn is string &&
+             data.titleEn.size() >= 1 &&
+             data.titleEn.size() <= 120 &&
+             data.titleAr is string &&
+             data.titleAr.size() >= 1 &&
+             data.titleAr.size() <= 120 &&
+             data.subtitleEn is string &&
+             data.subtitleEn.size() <= 200 &&
+             data.subtitleAr is string &&
+             data.subtitleAr.size() <= 200 &&
+             data.eraEn is string &&
+             data.eraEn.size() <= 100 &&
+             data.eraAr is string &&
+             data.eraAr.size() <= 100 &&
+             data.descriptionEn is string &&
+             data.descriptionEn.size() <= 4000 &&
+             data.descriptionAr is string &&
+             data.descriptionAr.size() <= 4000 &&
+             data.narrationEn is string &&
+             data.narrationEn.size() <= 4000 &&
+             data.narrationAr is string &&
+             data.narrationAr.size() <= 4000 &&
+             data.mapX is number &&
+             data.mapX >= 0.0 &&
+             data.mapX <= 1.0 &&
+             data.mapY is number &&
+             data.mapY >= 0.0 &&
+             data.mapY <= 1.0 &&
+             data.heroDrawableKey is string &&
+             data.heroDrawableKey.size() <= 100 &&
+             data.heroCustomUri is string &&
+             data.heroCustomUri.size() <= 2000 &&
+             data.heroHidden is bool;
+    }
+
+    function isValidStopMediaItem(data) {
+      return data.userId is string &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.stopId is string &&
+             data.stopId.size() >= 1 &&
+             data.stopId.size() <= 128 &&
+             data.mediaType in ['IMAGE', 'AUDIO', 'VIDEO', 'LANGUAGE_FILE'] &&
+             data.titleEn is string &&
+             data.titleEn.size() <= 160 &&
+             data.titleAr is string &&
+             data.titleAr.size() <= 160 &&
+             data.captionEn is string &&
+             data.captionEn.size() <= 500 &&
+             data.captionAr is string &&
+             data.captionAr.size() <= 500 &&
+             data.uri is string &&
+             data.uri.size() <= 2000 &&
+             data.mimeType is string &&
+             data.mimeType.size() <= 120 &&
+             data.languageCode in ['en', 'ar', 'bilingual'] &&
+             data.textContent is string &&
+             data.textContent.size() <= 32000 &&
+             data.orderIndex is int &&
+             data.orderIndex >= 0 &&
+             data.orderIndex <= 500;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'preferredLanguage', 'currentStopOrder',
+                         'autoNarrate', 'tourSeeded', 'visitedStopIds', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'preferredLanguage', 'currentStopOrder',
+                         'autoNarrate', 'tourSeeded', 'visitedStopIds', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'preferredLanguage', 'currentStopOrder',
+                         'autoNarrate', 'tourSeeded', 'visitedStopIds', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      match /stops/{stopId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(stopId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(stopId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'userId', 'orderIndex', 'titleEn', 'titleAr', 'subtitleEn', 'subtitleAr',
+                           'eraEn', 'eraAr', 'descriptionEn', 'descriptionAr', 'narrationEn', 'narrationAr',
+                           'mapX', 'mapY', 'heroDrawableKey', 'heroCustomUri', 'heroHidden', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'orderIndex', 'titleEn', 'titleAr', 'subtitleEn', 'subtitleAr',
+                           'eraEn', 'eraAr', 'descriptionEn', 'descriptionAr', 'narrationEn', 'narrationAr',
+                           'mapX', 'mapY', 'heroDrawableKey', 'heroCustomUri', 'heroHidden', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().createdAt is timestamp &&
+                         incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp &&
+                         incoming().updatedAt <= request.time &&
+                         isValidTourStop(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(stopId) &&
+                         request.auth.uid == userId &&
+                         isValidTourStop(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp &&
+                         incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'orderIndex', 'titleEn', 'titleAr', 'subtitleEn', 'subtitleAr',
+                           'eraEn', 'eraAr', 'descriptionEn', 'descriptionAr', 'narrationEn', 'narrationAr',
+                           'mapX', 'mapY', 'heroDrawableKey', 'heroCustomUri', 'heroHidden', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(stopId) && request.auth.uid == userId;
+
+        match /media/{mediaId} {
+          allow get: if isSignedIn() &&
+                        isValidId(userId) &&
+                        isValidId(stopId) &&
+                        isValidId(mediaId) &&
+                        request.auth.uid == userId;
+          allow list: if isSignedIn() && request.auth.uid == userId;
+
+          allow create: if isSignedIn() &&
+                           isValidId(userId) &&
+                           isValidId(stopId) &&
+                           isValidId(mediaId) &&
+                           request.auth.uid == userId &&
+                           incoming().userId == request.auth.uid &&
+                           incoming().stopId == stopId &&
+                           incoming().keys().hasAll([
+                             'userId', 'stopId', 'mediaType', 'titleEn', 'titleAr',
+                             'captionEn', 'captionAr', 'uri', 'mimeType', 'languageCode',
+                             'textContent', 'orderIndex', 'createdAt', 'updatedAt'
+                           ]) &&
+                           incoming().keys().hasOnly([
+                             'userId', 'stopId', 'mediaType', 'titleEn', 'titleAr',
+                             'captionEn', 'captionAr', 'uri', 'mimeType', 'languageCode',
+                             'textContent', 'orderIndex', 'createdAt', 'updatedAt'
+                           ]) &&
+                           incoming().createdAt is timestamp &&
+                           incoming().createdAt <= request.time &&
+                           incoming().updatedAt is timestamp &&
+                           incoming().updatedAt <= request.time &&
+                           isValidStopMediaItem(incoming()) &&
+                           exists(/databases/$(database)/documents/users/$(userId)/stops/$(stopId));
+
+          allow update: if isSignedIn() &&
+                           isValidId(userId) &&
+                           isValidId(stopId) &&
+                           isValidId(mediaId) &&
+                           request.auth.uid == userId &&
+                           isValidStopMediaItem(incoming()) &&
+                           incoming().userId == existing().userId &&
+                           incoming().stopId == existing().stopId &&
+                           incoming().createdAt == existing().createdAt &&
+                           incoming().updatedAt is timestamp &&
+                           incoming().updatedAt <= request.time &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'mediaType', 'titleEn', 'titleAr', 'captionEn', 'captionAr',
+                             'uri', 'mimeType', 'languageCode', 'textContent', 'orderIndex', 'updatedAt'
+                           ]);
+
+          allow delete: if isSignedIn() &&
+                           isValidId(userId) &&
+                           isValidId(stopId) &&
+                           isValidId(mediaId) &&
+                           request.auth.uid == userId;
+        }
+      }
+    }
+  }
+}

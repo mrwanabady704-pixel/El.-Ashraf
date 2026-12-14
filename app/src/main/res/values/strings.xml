@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">El Ashraf Tour</string>
+    <string name="auth_title_en">El Ashraf Street</string>
+    <string name="auth_title_ar">خط سير شارع الأشراف</string>
+    <string name="auth_subtitle">Follow Marwan the masked tour guide from Al-Sayeda Nafisa Mosque to Al-Sayeda Sukaina Mosque—scroll to jump across 10 historic stops in English &amp; Arabic.</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+</resources>
